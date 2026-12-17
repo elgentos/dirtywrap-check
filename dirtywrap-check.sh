@@ -396,6 +396,11 @@ elif [ "$ULP_REACHABLE" = "no" ]; then
         printf '\n  %sVERDICT: NOT MET%s — this user cannot attach the TLS ULP, so the affected send path is out of reach from this context.\n' "$C_GRN" "$C_OFF"
     fi
     EXIT=0
+elif [ "$ULP_REACHABLE" = "skipped" ]; then
+    if [ "$JSON" != "1" ]; then
+        printf '\n  %sVERDICT: PROBE SKIPPED%s — the ULP probe did not run (--no-probe). The static checks above still apply: a loaded tls module or CONFIG_TLS=m means the send path is reachable in principle.%s\n' "$C_YLW" "$C_OFF"
+    fi
+    EXIT=1
 else
     if [ "$JSON" != "1" ]; then
         printf '\n  %sVERDICT: INCONCLUSIVE%s — the probe did not run or gave no clear answer.\n' "$C_YLW" "$C_OFF"
