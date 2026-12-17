@@ -426,7 +426,12 @@ fi
 # --- optional mitigation ---------------------------------------------------
 
 apply_mitigation() {
-    # Only offered when the check found an exploitable condition.
+    # Only offered when the verdict is NOT MET is false: a NOT MET verdict
+    # means the ULP is unreachable, so there is nothing to mitigate.
+    if [ "$ULP_REACHABLE" = "no" ]; then
+        return 0
+    fi
+    # Also skip when nothing favourable was found at all.
     if [ "$ULP_REACHABLE" != "yes" ] && [ "$TLS_LOADED" != "1" ] && [ "$KERNEL_PATCHED" != "no" ]; then
         return 0
     fi
