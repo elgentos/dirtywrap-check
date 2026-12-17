@@ -423,4 +423,72 @@ if [ "$JSON" != "1" ]; then
     info "   hash, or alert on unexpected TCP_ULP=tls attaches by non-TLS workloads."
 fi
 
+# --- optional mitigation ---------------------------------------------------
+
+apply_mitigation() {
+    # Only offered when the check found an exploitable condition.
+    if [ "$ULP_REACHABLE" != "yes" ] && [ "$TLS_LOADED" != "1" ] && [ "$KERNEL_PATCHED" != "no" ]; then
+        return 0
+    fi
+
+    printf '\n%sMitigation%s\n' "$C_DIM" "$C_OFF"
+    hr
+    printf '  The check found conditions that favour exploitation.\n'
+    printf '  A temporary mitigation blocks the kTLS send path until a fixed\n'
+    printf '  kernel is installed. Normal HTTPS/TLS keeps working; applications\n'
+    printf '  that explicitly use kTLS may be affected.\n\n'
+
+    # Non-interactive: never prompt.
+    if [ ! -t 0 ]; then
+        info "stdin is not a terminal — skipping the mitigation prompt (re-run interactively to apply)"
+        return 0
+    fi
+
+    printf '  Apply the mitigation now? [y/N] '
+    read -r answer
+    case "$answer" in
+        [yY]|[yY][eE][sS]) ;;
+        *) info "skipped"; return 0 ;;
+    esac
+
+    # Step 1: block future loads with a modprobe override.
+    CONF="/etc/modprobe.d/dirtywrap.conf"
+    if [ -w "$CONF" ] || [ -w "$(dirname "$CONF")" ]; then
+        if printf '%s\n' 'install tls /bin/false' > "$CONF" 2>/dev/null; then
+            ok "wrote $CONF: install tls /bin/false"
+        else
+            risk "could not write $CONF (needs root)"
+            info "run this yourself as root:"
+            info "  printf '%s\\n' 'install tls /bin/false' | sudo tee $CONF"
+            return 0
+        fi
+    else
+        risk "cannot write $CONF (needs root)"
+        info "run this yourself as root:"
+        info "  printf '%s\\n' 'install tls /bin/false' | sudo tee $CONF"
+        return 0
+    fi
+
+    # Step 2: unload the currently loaded module.
+    if [ "$TLS_LOADED" = "1" ]; then
+        info "tls is loaded — attempting to unload it"
+        if rmmod tls 2>/dev/null; then
+            ok " unloaded tls"
+        else
+            warn "could not unload tls (module is in use or needs root)"
+            info "if it is in use, stop kTLS-using services and retry, or rebuild"
+            info "initramfs and reboot:"
+            info "  sudo update-initramfs -u -k all && sudo reboot"
+        fi
+    fi
+
+    printf '\n  Verify with: ./dirtywrap-check.sh\n'
+    return 0
+}
+
+# Only run the mitigation prompt when output is interactive and not JSON.
+if [ "$JSON" != "1" ] && [ -t 1 ]; then
+    apply_mitigation
+fi
+
 exit "$EXIT"
